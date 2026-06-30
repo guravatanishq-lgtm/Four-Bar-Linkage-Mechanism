@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>4-Bar Coupler Synthesis</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #f8f8f6;
+    --surface:   #ffffff;
+    --border:    rgba(0,0,0,0.10);
+    --border2:   rgba(0,0,0,0.18);
+    --txt:       #111111;
+    --txt2:      #555555;
+    --txt3:      #888888;
+    --accent:    #378ADD;
+    --radius:    10px;
+    --radius-lg: 14px;
+  }
+
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: rgba(255,255,255,0.12);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+
+  body > div { position: relative; z-index: 1; }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:      #141414;
+      --surface: #1e1e1e;
+      --border:  rgba(255,255,255,0.09);
+      --border2: rgba(255,255,255,0.18);
+      --txt:     rgba(255,255,255,0.88);
+      --txt2:    rgba(255,255,255,0.50);
+      --txt3:    rgba(255,255,255,0.30);
+    }
+    body::before { background: rgba(0,0,0,0.45); }
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    background-color: var(--bg);
+    background-image: url('new.jpg');
+    background-repeat: no-repeat;
+    background-position: center center;
+    background-attachment: fixed;
+    background-size: cover;
+    color: var(--txt);
+    min-height: 100vh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 2rem 1rem;
+  }
+
+  h1 {
+    font-size: 18px;
+    font-weight: 500;
+    margin-bottom: 4px;
+  }
+
+  .sub {
+    font-size: 12px;
+    color: var(--txt3);
+    margin-bottom: 1.5rem;
+  }
+
+  #wrap {
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+    max-width: 820px;
+    width: 100%;
+  }
+
+  canvas {
+    border: 0.5px solid var(--border2);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    cursor: crosshair;
+    display: block;
+  }
+
+  #panel {
+    flex: 1;
+    min-width: 190px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 0.5px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 0.85rem 1rem;
+  }
+
+  .lbl {
+    font-size: 10px;
+    color: var(--txt3);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 5px;
+  }
+
+  .bigval {
+    font-size: 24px;
+    font-weight: 500;
+    color: var(--txt);
+  }
+
+  .badge {
+    display: inline-block;
+    font-size: 12px;
+    padding: 2px 10px;
+    border-radius: var(--radius);
+    font-weight: 500;
+  }
+
+
+  button:focus-visible, canvas:focus {
+    outline: 3px solid rgba(55,138,221,0.95);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-contrast: more) {
+    button:focus-visible, canvas:focus {
+      outline-color: #FFD54F;
+    }
+    canvas { border-width: 1.5px; }
+  }
+
+  .bi { background: #ffd6e8; color: #4b0036; }
+  .bs { background: #d1fae5; color: #065f46; }
+  .bw { background: #fef3c7; color: #92400e; }
+
+  @media (prefers-color-scheme: dark) {
+    .bi { background: #3a1224; color: #ffc1e8; }
+    .bs { background: #064e3b; color: #6ee7b7; }
+    .bw { background: #451a03; color: #fcd34d; }
+  }
+
+  #smsg {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--txt2);
+    line-height: 1.5;
+  }
+
+  #ptl, #prmv {
+    font-size: 12px;
+    color: var(--txt2);
+    line-height: 2;
+  }
+
+  #ptl b, #prmv b { font-weight: 500; color: var(--txt); }
+
+  .hint {
+    font-size: 11px;
+    color: var(--txt3);
+    line-height: 1.6;
+    padding: 0 2px;
+  }
+
+  #prog {
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+    display: none;
+  }
+
+  #pb {
+    height: 100%;
+    background: var(--accent);
+    width: 0%;
+    transition: width 0.05s linear;
+  }
+
+  button {
+    font-family: inherit;
+    font-size: 13px;
+    padding: 8px 14px;
+    border: 0.5px solid var(--border2);
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--txt);
+    cursor: pointer;
+    width: 100%;
+    transition: background 0.15s;
+  }
+
+  button:hover { background: var(--border); }
+
+  button:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+
+  button.primary {
+    background: #7F77DD;
+    color: #fff;
+    border-color: #7F77DD;
+    font-weight: 500;
+  }
+
+  button.primary:hover { opacity: 0.9; background: var(--accent); }
+  button.primary:disabled { opacity: 0.35; }
+</style>
+</head>
+<body>
+<div style="width:100%;max-width:820px">
+  <h1>4-Bar Coupler Synthesis</h1>
+  <p class="sub">Click 4 precision points → synthesize a mechanism whose coupler triangle vertex passes through all of them.</p>
+  <div id="wrap">
+    <div><canvas id="cv" width="500" height="500" role="img" aria-label="Interactive workspace: click to place 4 precision points" tabindex="0"></canvas></div>
+    <div id="panel">
+
+      <div class="card">
+        <div class="lbl">Status</div>
+        <span id="sbadge" class="badge bi">place points</span>
+        <div id="smsg">Click on the canvas to place 4 precision points.</div>
+      </div>
+
+      <div class="card">
+        <div class="lbl">Precision Points</div>
+        <div id="ptl">—</div>
+      </div>
+
+      <div id="prog"><div id="pb"></div></div>
+
+      <div class="card" id="ec" style="display:none">
+        <div class="lbl">RMS Error</div>
+        <div class="bigval" id="ev">—</div>
+        <div class="hint" style="margin-top:3px">pixels from each target</div>
+      </div>
+
+      <div class="card" id="pc" style="display:none">
+        <div class="lbl">Link Lengths (px)</div>
+        <div id="prmv"></div>
+      </div>
+
+      <button class="primary" id="synBtn" disabled aria-label="Synthesize mechanism">Synthesize mechanism</button>
+      <button id="pauseBtn" disabled aria-label="Pause or resume animation" aria-pressed="false">Pause</button>
+      <button id="exportBtn" aria-label="Export canvas as PNG">Export PNG</button>
+      <button id="saveBtn" aria-label="Save points to file and local storage">Save points</button>
+      <button id="loadBtn" aria-label="Load points from file or local storage">Load points</button>
+      <input type="file" id="loadFile" accept="application/json" style="display:none" />
+      <button id="rstBtn" aria-label="Reset workspace">Reset</button>
+
+      <div class="hint">Tip: spread your 4 points across a wide arc for best convergence.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const cv  = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const W   = cv.width, H = cv.height, PAD = 32;
+
+let targets   = [];
+let result    = null;
+let trace     = [];
+let validArcs = [];
+let animId    = null;
+let busy      = false;
+let animArcI  = 0;
+let animPosI  = 0;
+let animRunning = false;
+let animSpeed = 1; 
+let lastFrameTime = 0;
+const baseFPS = 30; 
+
+
+const isDark = () => window.matchMedia && window.matchMedia('(prefers-color-scheme:dark)').matches;
+const txtCol = () => isDark() ? 'rgba(255,255,255,0.85)' : 'rgba(15,15,15,0.9)';
+const gridCol= () => isDark() ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.05)';
+
+
+function solve(theta, p, sign) {
+  const { a0x, a0y, b0x, b0y, r1, r2, r3, cp, cd } = p;
+  const ax = a0x + r1 * Math.cos(theta);
+  const ay = a0y + r1 * Math.sin(theta);
+  const dx = b0x - ax, dy = b0y - ay;
+  const d2 = dx*dx + dy*dy, d = Math.sqrt(d2);
+  if (d < 1e-6 || d > r2+r3+0.5 || d < Math.abs(r2-r3)-0.5) return null;
+  const av = (r2*r2 - r3*r3 + d2) / (2*d);
+  const h  = Math.sqrt(Math.max(0, r2*r2 - av*av));
+  const ux = dx/d, uy = dy/d;
+  const mx = ax + av*ux, my = ay + av*uy;
+  const bx = mx + sign*h*(-uy), by = my + sign*h*ux;
+  const phi = Math.atan2(by - ay, bx - ax);
+  return {
+    ax, ay, bx, by,
+    cx: ax + cp * Math.cos(phi + cd),
+    cy: ay + cp * Math.sin(phi + cd)
+  };
+}
+
+const inB = (x, y) => x >= PAD && x <= W-PAD && y >= PAD && y <= H-PAD;
+
+
+function cost(vec, sign, tgts) {
+  const [a0x,a0y,b0x,b0y,r1,r2,r3,cp,cd,t1,t2,t3,t4] = vec;
+  if (r1<8||r2<8||r3<8||cp<8) return 1e12;
+  if (!inB(a0x,a0y) || !inB(b0x,b0y)) return 1e12;
+  const p = {a0x,a0y,b0x,b0y,r1,r2,r3,cp,cd};
+  let tot = 0;
+  for (const [i, th] of [[0,t1],[1,t2],[2,t3],[3,t4]]) {
+    const pt = solve(th, p, sign);
+    if (!pt) return 1e12;
+    if (!inB(pt.ax,pt.ay)||!inB(pt.bx,pt.by)||!inB(pt.cx,pt.cy)) return 1e12;
+    tot += (pt.cx - tgts[i].x)**2 + (pt.cy - tgts[i].y)**2;
+  }
+  return tot;
+}
+
+
+function de(fn, bounds, pop, gen, onP) {
+  const D = bounds.length;
+  let P = Array.from({length:pop}, () => bounds.map(([l,h]) => l + Math.random()*(h-l)));
+  let C = P.map(fn);
+  let bi = C.reduce((b,c,i) => c < C[b] ? i : b, 0);
+  for (let g = 0; g < gen; g++) {
+    if (g % 40 === 0 && onP) onP(g / gen);
+    for (let i = 0; i < pop; i++) {
+      let a, b, c;
+      do { a = ~~(Math.random()*pop); } while (a===i);
+      do { b = ~~(Math.random()*pop); } while (b===i||b===a);
+      do { c = ~~(Math.random()*pop); } while (c===i||c===a||c===b);
+      const jr = ~~(Math.random()*D);
+      const t = P[i].map((x, j) => {
+        if (Math.random() < 0.9 || j === jr) {
+          const v = P[a][j] + 0.8*(P[b][j]-P[c][j]);
+          return Math.max(bounds[j][0], Math.min(bounds[j][1], v));
+        }
+        return x;
+      });
+      const tc = fn(t);
+      if (tc <= C[i]) { P[i]=t; C[i]=tc; if (tc<C[bi]) bi=i; }
+    }
+  }
+  return { vec: P[bi], cost: C[bi] };
+}
+
+
+function localSearch(vec, fn, bounds) {
+  let best = [...vec], bc = fn(vec);
+  for (let it = 0; it < 5000; it++) {
+    const j = ~~(Math.random()*vec.length);
+    const s = (bounds[j][1]-bounds[j][0]) * 0.007 * (1 - it/5000);
+    const t = [...best];
+    t[j] = Math.max(bounds[j][0], Math.min(bounds[j][1], t[j] + (Math.random()-0.5)*2*s));
+    const c = fn(t); if (c < bc) { bc=c; best=t; }
+  }
+  return { vec: best, cost: bc };
+}
+
+function makeBounds() {
+  const maxR = Math.min(W,H)*0.52, PI = Math.PI;
+  return [
+    [PAD,W-PAD],[PAD,H-PAD], [PAD,W-PAD],[PAD,H-PAD],
+    [8,maxR],[8,maxR],[8,maxR],[8,maxR],[-PI,PI],
+    [-PI,PI],[-PI,PI],[-PI,PI],[-PI,PI]
+  ];
+}
+
+
+function buildValidArcs(p, sign) {
+  const N = 720, step = (2*Math.PI)/N;
+  const valid = [];
+  trace = [];
+  for (let i = 0; i < N; i++) {
+    const th = -Math.PI + i*step;
+    const pt = solve(th, p, sign);
+    if (pt && inB(pt.ax,pt.ay) && inB(pt.bx,pt.by) && inB(pt.cx,pt.cy)) {
+      valid.push(th);
+      trace.push({x: pt.cx, y: pt.cy});
+    }
+  }
+  const arcs = []; let cur = null;
+  for (let i = 0; i < valid.length; i++) {
+    if (!cur) { cur=[valid[i]]; continue; }
+    if (valid[i]-valid[i-1] < step*2) cur.push(valid[i]);
+    else { arcs.push(cur); cur=[valid[i]]; }
+  }
+  if (cur && cur.length) arcs.push(cur);
+  return arcs;
+}
+
+
+function drawGrid() {
+  ctx.clearRect(0,0,W,H);
+  ctx.strokeStyle = gridCol(); ctx.lineWidth = 0.5;
+  for (let x=0; x<W; x+=40) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+  for (let y=0; y<H; y+=40) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+}
+
+function drawLink(x1,y1,x2,y2,col,w) {
+  ctx.save(); ctx.strokeStyle=col; ctx.lineWidth=w; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke(); ctx.restore();
+}
+
+function drawPivot(x, y, col, fixed=false) {
+  if (fixed) {
+    ctx.save(); ctx.fillStyle=col;
+    ctx.beginPath(); ctx.moveTo(x-8,y+8); ctx.lineTo(x+8,y+8); ctx.lineTo(x,y); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle=col; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(x-10,y+9); ctx.lineTo(x+10,y+9); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.save();
+  ctx.fillStyle=col; ctx.beginPath(); ctx.arc(x,y,5,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle=isDark()?'#111':'#fff'; ctx.beginPath(); ctx.arc(x,y,2.2,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+function drawCouplerTriangle(ax,ay,bx,by,cx,cy) {
+  ctx.save();
+  ctx.fillStyle   = isDark() ? 'rgba(29,158,117,0.18)' : 'rgba(29,158,117,0.12)';
+  ctx.strokeStyle = '#1D9E75'; ctx.lineWidth=2; ctx.lineJoin='round';
+  ctx.beginPath(); ctx.moveTo(ax,ay); ctx.lineTo(bx,by); ctx.lineTo(cx,cy); ctx.closePath();
+  ctx.fill(); ctx.stroke(); ctx.restore();
+}
+
+
+function drawScene(theta) {
+  drawGrid();
+  if (trace.length > 1) {
+    ctx.save(); ctx.strokeStyle='rgba(127,119,221,0.4)'; ctx.lineWidth=1.5; ctx.lineJoin='round';
+    ctx.beginPath(); trace.forEach((pt,i)=>i===0?ctx.moveTo(pt.x,pt.y):ctx.lineTo(pt.x,pt.y));
+    ctx.stroke(); ctx.restore();
+  }
+
+ 
+  if (result && theta !== null) {
+    const { p, sign, thetas } = result;
+    const pt = solve(theta, p, sign);
+    if (pt) {
+      const { ax, ay, bx, by, cx, cy } = pt;
+      const { a0x, a0y, b0x, b0y } = p;
+
+     
+      drawLink(a0x,a0y,b0x,b0y, isDark()?'rgba(200,200,200,0.18)':'rgba(80,80,80,0.18)', 2);
+      
+      drawLink(a0x,a0y, ax,ay, '#D85A30', 4);
+     
+      drawLink(bx,by, b0x,b0y, '#7F77DD', 4);
+     
+      drawCouplerTriangle(ax,ay,bx,by,cx,cy);
+      
+      drawPivot(a0x,a0y,'#185FA5',true);
+      drawPivot(b0x,b0y,'#185FA5',true);
+     
+      drawPivot(ax,ay,'#D85A30');
+      drawPivot(bx,by,'#7F77DD');
+     
+      const near = thetas.some(th=>Math.abs(((theta-th+Math.PI)%(2*Math.PI))-Math.PI)<0.1);
+      ctx.save();
+      ctx.fillStyle = near ? '#E24B4A' : '#1D9E75';
+      ctx.beginPath(); ctx.arc(cx,cy,7,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle = isDark()?'#222':'#fff'; ctx.lineWidth=1.5;
+      ctx.beginPath(); ctx.arc(cx,cy,7,0,Math.PI*2); ctx.stroke();
+      if (near) {
+        ctx.strokeStyle='#E24B4A'; ctx.lineWidth=2;
+        ctx.beginPath(); ctx.arc(cx,cy,13,0,Math.PI*2); ctx.stroke();
+      }
+      ctx.restore();
+
+    
+      ctx.save(); ctx.fillStyle=txtCol(); ctx.font='bold 11px system-ui, sans-serif';
+      ctx.fillText('A₀', a0x+9, a0y+4);
+      ctx.fillText('B₀', b0x+9, b0y+4);
+      ctx.fillText('A',  ax+9,  ay-5);
+      ctx.fillText('B',  bx+9,  by-5);
+      ctx.fillText('C',  cx+9,  cy-6);
+      ctx.restore();
+
+     
+      const leg = [['#D85A30','crank'],['#1D9E75','coupler'],['#7F77DD','follower']];
+      ctx.save(); ctx.font='11px system-ui, sans-serif';
+      leg.forEach(([col,lbl],i) => {
+        ctx.fillStyle=col; ctx.fillRect(8, 8+i*17, 14, 4);
+        ctx.fillStyle=txtCol(); ctx.fillText(lbl, 26, 14+i*17);
+      });
+      ctx.restore();
+    }
+  }
+
+  
+  targets.forEach((t, i) => {
+    ctx.save();
+    ctx.fillStyle='#E24B4A'; ctx.beginPath(); ctx.arc(t.x,t.y,6,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle=isDark()?'#222':'#fff'; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.arc(t.x,t.y,6,0,Math.PI*2); ctx.stroke();
+    ctx.fillStyle=txtCol(); ctx.font='bold 12px system-ui, sans-serif';
+    ctx.fillText('P'+(i+1), t.x+9, t.y-6);
+    ctx.restore();
+  });
+
+ 
+  if (!result && targets.length === 0) {
+    ctx.save();
+    ctx.fillStyle = isDark() ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.14)';
+    ctx.font='13px system-ui, sans-serif'; ctx.textAlign='center';
+    ctx.fillText('Click to place 4 precision points', W/2, H/2);
+    ctx.restore();
+  }
+}
+
+
+function startAnim() {
+  if (!validArcs.length) return;
+  if (animId) cancelAnimationFrame(animId);
+  animRunning = true;
+ 
+  animArcI = animArcI % validArcs.length;
+  animPosI = animPosI % (validArcs[animArcI]?.length || 1);
+  lastFrameTime = performance.now();
+
+  function frame(now) {
+    if (!animRunning) { animId = null; updateControlStates(); return; }
+    const interval = 1000 / (baseFPS * animSpeed);
+    if (!lastFrameTime) lastFrameTime = now;
+    if (now - lastFrameTime >= interval) {
+      const arc = validArcs[animArcI];
+      drawScene(arc[animPosI]);
+      animPosI++;
+      if (animPosI >= arc.length) { animPosI = 0; animArcI = (animArcI + 1) % validArcs.length; }
+      lastFrameTime = now - ((now - lastFrameTime) % interval);
+    }
+    animId = requestAnimationFrame(frame);
+  }
+
+  animId = requestAnimationFrame(frame);
+  updateControlStates();
+}
+
+function pauseAnim() {
+  animRunning = false;
+  if (animId) { cancelAnimationFrame(animId); animId = null; }
+  updateControlStates();
+  const pb = document.getElementById('pauseBtn'); if (pb) { pb.textContent = 'Resume'; pb.setAttribute('aria-pressed','true'); }
+}
+
+function resumeAnim() {
+  if (animRunning) return;
+  if (!validArcs.length) return;
+  animRunning = true;
+  lastFrameTime = performance.now();
+  if (animId) cancelAnimationFrame(animId);
+  function frame(now) {
+    if (!animRunning) { animId = null; updateControlStates(); return; }
+    const interval = 1000 / (baseFPS * animSpeed);
+    if (!lastFrameTime) lastFrameTime = now;
+    if (now - lastFrameTime >= interval) {
+      const arc = validArcs[animArcI];
+      drawScene(arc[animPosI]);
+      animPosI++;
+      if (animPosI >= arc.length) { animPosI = 0; animArcI = (animArcI + 1) % validArcs.length; }
+      lastFrameTime = now - ((now - lastFrameTime) % interval);
+    }
+    animId = requestAnimationFrame(frame);
+  }
+  animId = requestAnimationFrame(frame);
+  updateControlStates();
+  const pb = document.getElementById('pauseBtn'); if (pb) { pb.textContent = 'Pause'; pb.setAttribute('aria-pressed','false'); }
+}
+
+function togglePause() {
+  if (animRunning) pauseAnim(); else resumeAnim();
+}
+
+
+function setPauseState(paused) {
+  const pb = document.getElementById('pauseBtn'); if (!pb) return;
+  pb.setAttribute('aria-pressed', paused ? 'true' : 'false');
+  pb.textContent = paused ? 'Resume' : 'Pause';
+}
+
+function updateControlStates() {
+  const pb = document.getElementById('pauseBtn');
+  const sb = document.getElementById('stepBackBtn');
+  const sf = document.getElementById('stepFwdBtn');
+  const speedRange = document.getElementById('speedRange');
+  const hasAnim = validArcs && validArcs.length;
+  if (pb) pb.disabled = !hasAnim;
+  if (sb) sb.disabled = !hasAnim || animRunning;
+  if (sf) sf.disabled = !hasAnim || animRunning;
+  if (speedRange) speedRange.disabled = !hasAnim;
+}
+
+
+async function synthesize() {
+  if (busy) return;
+  busy = true;
+  document.getElementById('synBtn').disabled = true;
+  document.getElementById('sbadge').textContent = 'optimizing';
+  document.getElementById('sbadge').className   = 'badge bw';
+  document.getElementById('smsg').textContent   = 'Running optimizer — keeping all joints inside canvas…';
+  document.getElementById('prog').style.display = 'block';
+  if (animId) { cancelAnimationFrame(animId); animId=null; }
+  await new Promise(r => setTimeout(r, 20));
+
+  const tgts = [...targets], bounds = makeBounds();
+  let best = null, bc = Infinity;
+
+  for (const sign of [1, -1]) {
+    const fn = v => cost(v, sign, tgts);
+    let { vec, cost: c } = de(fn, bounds, 90, 900, prog => {
+      document.getElementById('pb').style.width = (prog*50 + (sign===1?0:50)) + '%';
+    });
+    if (c < 1e11) { const ls = localSearch(vec, fn, bounds); if (ls.cost < c) { vec=ls.vec; c=ls.cost; } }
+    if (c < bc) { bc=c; best={vec,sign}; }
+  }
+
+  document.getElementById('pb').style.width = '100%';
+  await new Promise(r => setTimeout(r, 60));
+
+  if (best && bc < 1e11) {
+    const [a0x,a0y,b0x,b0y,r1,r2,r3,cp,cd,t1,t2,t3,t4] = best.vec;
+    const p = {a0x,a0y,b0x,b0y,r1,r2,r3,cp,cd};
+    result = { p, sign: best.sign, thetas:[t1,t2,t3,t4] };
+    validArcs = buildValidArcs(p, best.sign);
+    const rms = Math.sqrt(bc/4);
+    const gd  = Math.sqrt((b0x-a0x)**2+(b0y-a0y)**2);
+    document.getElementById('ec').style.display = 'block';
+    document.getElementById('ev').textContent   = rms.toFixed(2) + ' px';
+    document.getElementById('pc').style.display = 'block';
+    document.getElementById('prmv').innerHTML   =
+      `crank: <b>${r1.toFixed(1)}</b><br>coupler: <b>${r2.toFixed(1)}</b><br>`+
+      `follower: <b>${r3.toFixed(1)}</b><br>ground: <b>${gd.toFixed(1)}</b><br>`+
+      `arm p: <b>${cp.toFixed(1)}</b>`;
+    document.getElementById('sbadge').textContent = 'done';
+    document.getElementById('sbadge').className   = 'badge bs';
+    document.getElementById('smsg').textContent   = `RMS error: ${rms.toFixed(2)} px`;
+    startAnim();
+    const pb = document.getElementById('pauseBtn'); if (pb) { pb.disabled = false; setPauseState(false); }
+  } else {
+    document.getElementById('sbadge').textContent = 'retry';
+    document.getElementById('sbadge').className   = 'badge bi';
+    document.getElementById('smsg').textContent   = 'Could not converge — try repositioning points.';
+    drawScene(null);
+  }
+
+  document.getElementById('prog').style.display = 'none';
+  busy = false;
+}
+
+/* ─── reset ─── */
+function reset() {
+  targets=[]; result=null; trace=[]; validArcs=[]; busy=false;
+  if (animId) { cancelAnimationFrame(animId); animId=null; }
+  animRunning = false;
+  animArcI = 0; animPosI = 0;
+  document.getElementById('synBtn').disabled    = true;
+  document.getElementById('sbadge').textContent = 'place points';
+  document.getElementById('sbadge').className   = 'badge bi';
+  document.getElementById('smsg').textContent   = 'Click canvas to place 4 precision points.';
+  document.getElementById('ec').style.display   = 'none';
+  document.getElementById('pc').style.display   = 'none';
+  document.getElementById('prog').style.display = 'none';
+  document.getElementById('pb').style.width     = '0%';
+  document.getElementById('ptl').textContent    = '—';
+  const pb = document.getElementById('pauseBtn'); if (pb) { pb.disabled = true; setPauseState(true); }
+  drawScene(null);
+}
+
+
+cv.addEventListener('click', e => {
+  if (busy || result || targets.length >= 4) return;
+  const r = cv.getBoundingClientRect();
+  targets.push({
+    x: (e.clientX - r.left) * (W / r.width),
+    y: (e.clientY - r.top)  * (H / r.height)
+  });
+  document.getElementById('ptl').innerHTML =
+    targets.map((p,i)=>`P${i+1} &nbsp;(${p.x.toFixed(0)}, ${p.y.toFixed(0)})`).join('<br>') || '—';
+  if (targets.length === 4) {
+    document.getElementById('synBtn').disabled    = false;
+    document.getElementById('sbadge').textContent = 'ready';
+    document.getElementById('sbadge').className   = 'badge bs';
+    document.getElementById('smsg').textContent   = '4 points placed — hit Synthesize.';
+  } else {
+    document.getElementById('smsg').textContent = `${targets.length}/4 placed.`;
+  }
+  drawScene(null);
+});
+
+document.getElementById('synBtn').addEventListener('click', synthesize);
+document.getElementById('rstBtn').addEventListener('click', reset);
+document.getElementById('pauseBtn').addEventListener('click', togglePause);
+document.getElementById('exportBtn').addEventListener('click', exportPNG);
+document.getElementById('saveBtn').addEventListener('click', savePoints);
+document.getElementById('loadBtn').addEventListener('click', () => {
+  const stored = localStorage.getItem('coupler_points');
+  if (stored && confirm('Load points from local storage? Press Cancel to choose a file.')) {
+    try {
+      const pts = JSON.parse(stored);
+      if (!Array.isArray(pts)) throw new Error('Invalid format');
+      targets = pts;
+      document.getElementById('ptl').innerHTML = targets.map((p,i)=>`P${i+1} &nbsp;(${p.x.toFixed(0)}, ${p.y.toFixed(0)})`).join('<br>') || '—';
+      if (targets.length === 4) {
+        document.getElementById('synBtn').disabled = false;
+        document.getElementById('sbadge').textContent = 'ready';
+        document.getElementById('sbadge').className = 'badge bs';
+        document.getElementById('smsg').textContent = '4 points placed — hit Synthesize.';
+      } else {
+        document.getElementById('smsg').textContent = `${targets.length}/4 placed.`;
+      }
+      drawScene(null);
+    } catch (err) { alert('Failed to load points from storage: ' + err.message); }
+  } else {
+    document.getElementById('loadFile').click();
+  }
+});
+document.getElementById('loadFile').addEventListener('change', e => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const pts = JSON.parse(ev.target.result);
+      if (!Array.isArray(pts)) throw new Error('Invalid format');
+      targets = pts;
+      document.getElementById('ptl').innerHTML = targets.map((p,i)=>`P${i+1} &nbsp;(${p.x.toFixed(0)}, ${p.y.toFixed(0)})`).join('<br>') || '—';
+      if (targets.length === 4) {
+        document.getElementById('synBtn').disabled = false;
+        document.getElementById('sbadge').textContent = 'ready';
+        document.getElementById('sbadge').className = 'badge bs';
+        document.getElementById('smsg').textContent = '4 points placed — hit Synthesize.';
+      } else {
+        document.getElementById('smsg').textContent = `${targets.length}/4 placed.`;
+      }
+      drawScene(null);
+    } catch (err) { alert('Failed to load points: ' + err.message); }
+  };
+  reader.readAsText(f);
+  e.target.value = '';
+});
+
+function exportPNG() {
+  try {
+    const url = cv.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'coupler.png';
+    a.click();
+  } catch (err) { alert('Export failed: ' + err.message); }
+}
+
+function savePoints() {
+  if (!targets || !targets.length) { alert('No points to save'); return; }
+  const data = JSON.stringify(targets, null, 2);
+  try {
+    localStorage.setItem('coupler_points', data);
+  } catch (e) {  }
+  const blob = new Blob([data], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'coupler_points.json'; a.click();
+  URL.revokeObjectURL(url);
+  alert('Points saved to local storage and downloaded.');
+}
+
+
+const stepBackBtn = document.getElementById('stepBackBtn');
+if (stepBackBtn) {
+  stepBackBtn.addEventListener('click', () => {
+    if (!validArcs.length) return;
+    animPosI--;
+    if (animPosI < 0) {
+      animArcI = (animArcI - 1 + validArcs.length) % validArcs.length;
+      animPosI = validArcs[animArcI].length - 1;
+    }
+    drawScene(validArcs[animArcI][animPosI]);
+  });
+}
+
+const stepFwdBtn = document.getElementById('stepFwdBtn');
+if (stepFwdBtn) {
+  stepFwdBtn.addEventListener('click', () => {
+    if (!validArcs.length) return;
+    animPosI++;
+    if (animPosI >= validArcs[animArcI].length) {
+      animPosI = 0; animArcI = (animArcI + 1) % validArcs.length;
+    }
+    drawScene(validArcs[animArcI][animPosI]);
+  });
+}
+
+const speedRange = document.getElementById('speedRange');
+if (speedRange) {
+  speedRange.addEventListener('input', e => {
+    animSpeed = parseFloat(e.target.value) || 1;
+    const sp = document.getElementById('speedVal'); if (sp) sp.textContent = animSpeed + 'x';
+  });
+}
+
+
+document.addEventListener('keydown', e => {
+  if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) return;
+  if (e.code === 'Space') { e.preventDefault(); togglePause(); }
+  if (e.key === 's' || e.key === 'S') { synthesize(); }
+  if (e.key === 'r' || e.key === 'R') { reset(); }
+  if (e.code === 'ArrowRight') { e.preventDefault(); document.getElementById('stepFwdBtn').click(); }
+  if (e.code === 'ArrowLeft') { e.preventDefault(); document.getElementById('stepBackBtn').click(); }
+});
+
+
+drawScene(null);
+</script>
+</body>
+</html>
